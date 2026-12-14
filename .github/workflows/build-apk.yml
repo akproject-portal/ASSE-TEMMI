@@ -3,7 +3,7 @@ name: Build ASSE-TEMMI APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -13,31 +13,44 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract project
+      - name: Extract Android project
         run: |
+          test -f ASSE-TEMMI-Android-GitHub-Build.zip
           unzip -q ASSE-TEMMI-Android-GitHub-Build.zip -d source
+          test -f source/ASSE-TEMMI-Android/app/build.gradle
 
-      - name: Build APK
+      - name: Install Android SDK components
         run: |
-          cd source/ASSE-TEMMI-Android
-          gradle --no-daemon assembleDebug
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > source/ASSE-TEMMI-Android/local.properties
 
-      - name: Upload APK
+      - name: Build debug APK
+        working-directory: source/ASSE-TEMMI-Android
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ASSE-TEMMI-APK
           path: source/ASSE-TEMMI-Android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
